@@ -1,0 +1,22 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 24 ? 0 : 1)"
+if errorlevel 1 (
+ echo Install Node.js 24 with npm, then reopen this launcher.
+ pause
+ exit /b 1
+)
+if not exist "node_modules\.bin\electron.cmd" (
+ call npm ci
+ if errorlevel 1 goto failed
+)
+call npm test
+if errorlevel 1 goto failed
+call npm start
+if errorlevel 1 goto failed
+exit /b 0
+:failed
+echo Setup or startup failed. Check the first error above.
+pause
+exit /b 1
