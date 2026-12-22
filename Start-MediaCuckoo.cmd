@@ -1,9 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 24 ? 0 : 1)"
+node -e "process.exit(process.versions.node.split('.').map(Number).slice(0,2).reduce((a,b)=>a*100+b) >= 2222 ? 0 : 1)"
 if errorlevel 1 (
- echo Install Node.js 24 with npm, then reopen this launcher.
+ echo Install Node.js 22.22 or 24 with npm, then reopen this launcher.
  pause
  exit /b 1
 )

@@ -28,6 +28,12 @@ declare global {
     desktop: {
       chooseFolder(): Promise<string | null>;
       identity(file: File): string;
+      exportMP3(
+        file: File,
+        quality: string,
+        report: (s: string) => void,
+      ): Promise<string>;
+      cancel(): Promise<void>;
     };
   }
 }
@@ -56,7 +62,7 @@ const later = {
   History:
     "Completed conversions will appear here when history is enabled in Phase 6.",
 };
-const initial = { Video: "MP4", Audio: "MP3", Image: "WEBP" };
+const initial = { Video: "MP3", Audio: "MP3", Image: "WEBP" };
 const accept = Object.values(inputs)
   .join(" ")
   .split(" ")
@@ -219,6 +225,31 @@ function App() {
       say("Could not open the folder picker. Try again.");
     }
   }
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+  const popup = useRef<HTMLDialogElement>(null);
+  async function exportMP3() {
+    if (!current || busy || !folder || current.format !== "MP3") return;
+    setBusy(true);
+    setResult("Preparing " + current.file.name);
+    popup.current?.showModal();
+    try {
+      const output = await window.desktop.exportMP3(
+        current.file,
+        current.quality,
+        setResult,
+      );
+      setResult("Saved and verified · " + output);
+    } catch (e) {
+      setResult(
+        String(e)
+          .replace(/^.*?audio:export.*?Error: /, "")
+          .slice(-600),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const queue = page === "Queue";
   return (
     <div
@@ -227,7 +258,7 @@ function App() {
       onDrop={(e) => {
         e.preventDefault();
         setDrag(false);
-        add(e.dataTransfer.files);
+        if (!busy) add(e.dataTransfer.files);
       }}
     >
       <header>
@@ -244,7 +275,7 @@ function App() {
           Media<span>Cuckoo</span>
         </b>
         <small className="target">V2</small>
-        <p className="ml-auto">Phase 2 &nbsp; / &nbsp; Desktop workspace</p>
+        <p className="ml-auto">Phase 3 &nbsp; / &nbsp; Desktop workspace</p>
       </header>
       <nav>
         {(Object.keys(nav) as Page[]).map((n) => {
@@ -417,8 +448,8 @@ function App() {
             <hr />
             {queue ? (
               <p>
-                Encoding arrives in Phase 3. This list stays in memory until you
-                close the app.
+                Select a file to open its settings. Export one MP3 at a time
+                from the converter.
               </p>
             ) : current ? (
               <div key={current.id}>
@@ -434,12 +465,7 @@ function App() {
                 <Field
                   name="Quality"
                   value={current.quality}
-                  options={[
-                    "Original",
-                    "High quality",
-                    "Balanced",
-                    "Smaller file",
-                  ]}
+                  options={["High quality", "Balanced", "Smaller file"]}
                   change={(quality) => update({ quality })}
                 />
                 {!outputs.Audio.includes(current.format) && (
@@ -477,11 +503,37 @@ function App() {
               <div className="truncate">{folder || "Choose output folder"}</div>
             </button>
             <div className="mt-auto pt-6">
+              {!queue && current && (
+                <div className="mb-4">
+                  {current.format === "MP3" ? (
+                    <>
+                      <p className="mb-2">
+                        {current.quality === "High quality"
+                          ? 320
+                          : current.quality === "Balanced"
+                            ? 192
+                            : 128}{" "}
+                        kbps · First audio track
+                      </p>
+                      <button
+                        className="primary w-full"
+                        disabled={busy || !folder}
+                        onClick={exportMP3}
+                      >
+                        Export selected MP3
+                      </button>
+                      {!folder && <p>Choose a folder to enable export.</p>}
+                    </>
+                  ) : (
+                    <p>Choose MP3 for audio or video to export.</p>
+                  )}
+                </div>
+              )}
               <p className="flex justify-between mb-3">
                 {files.length} files in batch <strong>{total}</strong>
               </p>
               <button
-                className="primary w-full"
+                className="folder justify-center"
                 disabled={!queue && !files.length}
                 onClick={() => go(queue ? "Convert" : "Queue")}
               >
@@ -489,7 +541,9 @@ function App() {
                 <ArrowRight />
               </button>
               <p className="text-center mt-3">
-                Planning only · No files written
+                {queue
+                  ? "Queue review only"
+                  : "Other formats are planning only"}
               </p>
             </div>
           </aside>
@@ -522,10 +576,28 @@ function App() {
           </button>
         </main>
       )}
+      <dialog
+        ref={popup}
+        onCancel={(e) => {
+          if (busy) e.preventDefault();
+        }}
+      >
+        <h2>MP3 export</h2>
+        <p role="status">{result}</p>
+        {busy ? (
+          <button className="folder" onClick={() => window.desktop.cancel()}>
+            Cancel export
+          </button>
+        ) : (
+          <button className="primary" onClick={() => popup.current?.close()}>
+            Close
+          </button>
+        )}
+      </dialog>
       <footer role="status">
         <i />
         {notice}
-        <div className="ml-auto">MediaCuckoo &nbsp; 0.2.0</div>
+        <div className="ml-auto">MediaCuckoo &nbsp; 0.3.0</div>
       </footer>
     </div>
   );

@@ -27,18 +27,53 @@ app
     win.removeMenu();
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     win.webContents.on("will-navigate", (e) => e.preventDefault());
-    ipcMain.handle("folder:choose", async (event) => {
+    let folder, active;
+    function check(event) {
       if (
         event.sender !== win.webContents ||
         event.senderFrame !== win.webContents.mainFrame ||
         event.senderFrame.url !== pathToFileURL(entry).href
       )
         throw Error("Unknown sender");
+    }
+    ipcMain.handle("folder:choose", async (event) => {
+      check(event);
       const result = await dialog.showOpenDialog(win, {
         title: "Choose output folder",
         properties: ["openDirectory"],
       });
-      return result.canceled ? null : result.filePaths[0];
+      if (result.canceled) return null;
+      return (folder = result.filePaths[0]);
+    });
+    ipcMain.handle("audio:export", async (event, input, quality) => {
+      check(event);
+      if (!folder || active)
+        throw Error("Choose a destination or wait for the current export.");
+      active = new AbortController();
+      try {
+        return await require("./encode.cjs").encode(
+          input,
+          folder,
+          quality,
+          active.signal,
+          (text) => {
+            if (!win.isDestroyed())
+              win.webContents.send("audio:progress", text);
+          },
+        );
+      } finally {
+        active = null;
+      }
+    });
+    ipcMain.handle("audio:cancel", (event) => {
+      check(event);
+      active?.abort(Error("Export cancelled."));
+    });
+    win.on("close", (event) => {
+      if (active) {
+        event.preventDefault();
+        active.abort(Error("Export cancelled. Close again to exit."));
+      }
     });
     await win.loadFile(entry);
     if (smoke) {
