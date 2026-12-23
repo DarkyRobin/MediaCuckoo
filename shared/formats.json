@@ -1,0 +1,21 @@
+{
+  "maxClips": 12,
+  "inputs": {
+    "Video": "mp4 m4v mkv mov avi webm mpg mpeg wmv flv ts",
+    "Audio": "wav mp3 aac flac m4a ogg opus wma",
+    "Image": "png jpg jpeg webp avif gif bmp tif tiff heic"
+  },
+  "videoFormats": ["MP4", "MKV", "MOV", "WEBM"],
+  "imageFormats": ["WEBP", "PNG", "JPG", "AVIF"],
+  "resolutions": {
+    "Original": null,
+    "1920 × 1080": [1920, 1080],
+    "1280 × 720": [1280, 720],
+    "854 × 480": [854, 480]
+  },
+  "qualities": {
+    "High quality": { "mp3Kbps": 320, "h264Crf": 18, "vp9Crf": 24, "audioKbps": 192, "imageQuality": 94, "pngCompression": 6 },
+    "Balanced": { "mp3Kbps": 192, "h264Crf": 23, "vp9Crf": 32, "audioKbps": 128, "imageQuality": 82, "pngCompression": 8 },
+    "Smaller file": { "mp3Kbps": 128, "h264Crf": 28, "vp9Crf": 39, "audioKbps": 96, "imageQuality": 65, "pngCompression": 9 }
+  }
+}

@@ -1,5 +1,6 @@
 @echo off
 setlocal
+set "ELECTRON_RUN_AS_NODE="
 cd /d "%~dp0"
 node -e "process.exit(process.versions.node.split('.').map(Number).slice(0,2).reduce((a,b)=>a*100+b) >= 2222 ? 0 : 1)"
 if errorlevel 1 (
@@ -7,7 +8,10 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
-if not exist "node_modules\.bin\electron.cmd" (
+set "needsInstall="
+if not exist "node_modules\.bin\electron.cmd" set "needsInstall=1"
+if not exist "node_modules\sharp\package.json" set "needsInstall=1"
+if defined needsInstall (
  call npm ci
  if errorlevel 1 goto failed
 )

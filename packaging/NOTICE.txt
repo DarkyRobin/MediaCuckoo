@@ -1,0 +1,12 @@
+MediaCuckoo includes the following Windows x64 tools for personal use.
+
+FFmpeg 6.1.1 essentials build from Gyan
+See ffmpeg.exe.README for build flags and the source revision.
+See ffmpeg.exe.LICENSE for the GNU General Public License version 3.
+
+yt-dlp 2026.12.12
+https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12
+https://github.com/yt-dlp/yt-dlp/tree/2026.12.12
+yt-dlp.LICENSE covers the upstream source. The standalone executable
+includes additional components with their own terms. See the upstream
+README licensing section and the GPL v3 text in ffmpeg.exe.LICENSE.

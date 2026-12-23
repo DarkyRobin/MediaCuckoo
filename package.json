@@ -3,25 +3,37 @@
   "productName": "MediaCuckoo",
   "version": "0.3.0",
   "private": true,
+  "author": "MediaCuckoo",
+  "description": "Offline media conversion, compression, editing and downloads",
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {
+    "dist:win": "npm run build && node packaging/build.cjs",
+    "test:stress": "node --test tests/stress.cjs",
+    "test:packaged": "node tests/packaged.cjs",
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && electron .",
     "test": "node --test tests/*.test.cjs",
+    "bench:history": "node tests/history.bench.cjs",
+    "test:recovery": "npm run build && node tests/recovery.electron.cjs",
+    "test:workspace": "npm run build && node tests/workspace.electron.cjs",
+    "test:queue": "npm run build && node tests/queue.electron.cjs",
+    "test:download": "npm run build && node --test tests/download.integration.cjs && node tests/download.electron.cjs",
     "smoke": "npm run build && electron . --smoke-test"
   },
   "dependencies": {
     "ffmpeg-static": "5.3.0",
     "lucide-react": "^0.577.0",
     "react": "19",
-    "react-dom": "19"
+    "react-dom": "19",
+    "sharp": "0.35.6"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
     "@types/react": "19",
     "@types/react-dom": "19",
     "electron": "^42.0.0",
+    "electron-builder": "26.18.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.9.3",
     "vite": "^7.3.0"

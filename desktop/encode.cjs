@@ -1,24 +1,30 @@
+const { createInterface } = require("node:readline");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { COPYFILE_EXCL } = require("node:fs").constants;
-const rates = new Map([
-  ["High quality", "320k"],
-  ["Balanced", "192k"],
-  ["Smaller file", "128k"],
-]);
+const { exportPlan } = require("./formats.cjs");
+const {
+  prepare,
+  compressionSettings,
+  tooSmall,
+  maxAttempts,
+} = require("./operations.cjs");
+const { convertImage } = require("./image.cjs");
 
-function run(args, signal, report) {
+function run(args, signal, video, report = () => {}) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     const child = spawn(
-      require("ffmpeg-static"),
+      require("./tools.cjs").ffmpeg,
       [
         "-hide_banner",
         "-nostdin",
         "-v",
-        "error",
+        "level+info",
         "-xerror",
+        "-abort_on",
+        "empty_output_stream",
         "-progress",
         "pipe:1",
         "-nostats",
@@ -32,90 +38,163 @@ function run(args, signal, report) {
     signal.addEventListener("abort", kill, { once: true });
     let error = "",
       buffer = "",
-      hasAudio = false;
+      seconds,
+      duration,
+      hasOutput = false;
     child.stdout.on("data", (chunk) => {
       const lines = (buffer + chunk).split(/\r?\n/);
       buffer = lines.pop();
-      for (const line of lines)
+      for (const line of lines) {
+        if (video && line.startsWith("frame=") && Number(line.slice(6)) > 0)
+          hasOutput = true;
         if (line.startsWith("out_time_us=")) {
           const us = Number(line.slice(12));
           if (us > 0) {
-            hasAudio = true;
-            report(Math.floor(us / 1e6));
+            if (!video) hasOutput = true;
+            seconds = us / 1e6;
           }
         }
+        if (line.startsWith("speed=") && seconds !== undefined) {
+          const speed = parseFloat(line.slice(6));
+          report(
+            seconds,
+            duration,
+            Number.isFinite(speed) && speed > 0 ? speed : undefined,
+          );
+        }
+      }
     });
-    child.stderr.on("data", (chunk) => {
-      error = (error + chunk).slice(-1800);
+    createInterface({ input: child.stderr }).on("line", (line) => {
+      const match = line.match(/^\[info\]\s+Duration: (\d+):(\d+):([\d.]+)/);
+      if (match && !duration)
+        duration =
+          Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+      if (/\[(error|fatal|panic)\]/.test(line))
+        error = (error + line + "\n").slice(-1800);
     });
     child.on("error", reject);
     child.on("close", (code) => {
       signal.removeEventListener("abort", kill);
       if (signal.aborted) return reject(signal.reason);
-      if (code !== 0 || !hasAudio)
-        return reject(
-          Error(
-            /matches no streams|does not contain any stream/i.test(error)
-              ? "No audio track found."
-              : error.trim() || "No playable audio was produced.",
-          ),
-        );
+      if (code !== 0 || !hasOutput) {
+        const track = video ? "video" : "audio";
+        const message = /matches no streams|does not contain any stream/i.test(
+          error,
+        )
+          ? `No ${track} track found.`
+          : error.trim() || `No playable ${track} was produced.`;
+        return reject(Error(message));
+      }
       resolve();
     });
   });
 }
-async function encode(input, folder, quality, signal, notify = () => {}) {
+async function encode(
+  input,
+  folder,
+  options,
+  signal,
+  notify = () => {},
+  extra = [],
+) {
   signal.throwIfAborted();
   if (
-    !rates.has(quality) ||
+    typeof input !== "string" ||
+    typeof folder !== "string" ||
     !path.isAbsolute(input) ||
-    !path.isAbsolute(folder) ||
-    !/\.(mp4|mov|m4v|webm|mkv|flv|ts|avi|wmv|mpe?g|wav|mp3|aac|flac|m4a|ogg|opus|wma)$/i.test(
-      input,
-    )
+    !path.isAbsolute(folder)
   )
-    throw Error("Unsupported file or quality.");
+    throw Error("Choose a local file and destination.");
+  const basePlan = exportPlan(input, options);
   if (!(await fs.stat(input)).isFile())
     throw Error("Choose a regular media file.");
+  const plan = await prepare(input, options, extra, basePlan, signal);
+  const { extension, image, streams, codecs, target } = plan;
   const dir = await fs.mkdtemp(path.join(folder, ".mediacuckoo-"));
-  const temp = path.join(dir, "audio.mp3");
+  const temp = path.join(dir, "export." + extension);
   try {
-    notify("Encoding…");
-    await run(
-      [
-        "-i",
-        input,
-        "-map",
-        "0:a:0",
-        "-map_metadata",
-        "-1",
-        "-vn",
-        "-ac",
-        "2",
-        "-ar",
-        "44100",
-        "-c:a",
-        "libmp3lame",
-        "-b:a",
-        rates.get(quality),
-        "-n",
-        temp,
-      ],
-      signal,
-      (s) => notify("Encoded " + s + " s"),
-    );
-    notify("Checking MP3…");
-    await run(
-      ["-f", "mp3", "-i", temp, "-map", "0:a:0", "-f", "null", "-"],
-      signal,
-      () => {},
-    );
-    const base = path.parse(input).name;
+    let source = input;
+    if (image) {
+      notify({ status: target ? "compressing" : "converting" });
+      if (image.bmp) {
+        // The bundled Sharp build does not have a BMP loader.
+        source = path.join(dir, "decoded.png");
+        await run(
+          [
+            "-f",
+            "image2",
+            "-pattern_type",
+            "none",
+            "-c:v",
+            "bmp",
+            "-i",
+            input,
+            "-frames:v",
+            "1",
+            "-update",
+            "1",
+            "-n",
+            source,
+          ],
+          signal,
+          true,
+        );
+      }
+    }
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      if (target) {
+        compressionSettings(plan, attempt);
+        notify({ status: "compressing", attempt: attempt + 1 });
+      }
+      if (image) {
+        await convertImage(source, temp, image, signal, notify);
+      } else {
+        const video = extension !== "mp3";
+        notify({ status: "encoding", seconds: 0 });
+        await run(
+          [
+            ...plan.inputs,
+            ...plan.maps,
+            "-map_metadata",
+            "-1",
+            "-map_chapters",
+            "-1",
+            ...codecs,
+            "-n",
+            temp,
+          ],
+          signal,
+          video,
+          (seconds, duration, speed) =>
+            notify({
+              status: "encoding",
+              seconds,
+              duration: plan.duration ?? duration,
+              speed,
+            }),
+        );
+      }
+      if (!target || (await fs.stat(temp)).size <= target) break;
+      if (attempt + 1 >= maxAttempts) throw Error(tooSmall);
+      await fs.unlink(temp);
+    }
+    if (!image) {
+      notify({ status: "verifying" });
+      await run(
+        ["-i", temp, ...streams, "-f", "null", "-"],
+        signal,
+        extension !== "mp3",
+      );
+    }
+    signal.throwIfAborted();
+    notify({ status: "saving" });
+    const base = path.parse(input).name + plan.suffix;
     for (let i = 0; i < 1000; i++) {
       signal.throwIfAborted();
       const target = path.join(
         folder,
-        base + (i ? " (" + i + ")" : "") + ".mp3",
+        base + (i ? " (" + i + ")" : "") + "." + extension,
       );
       try {
         await fs.copyFile(temp, target, COPYFILE_EXCL);

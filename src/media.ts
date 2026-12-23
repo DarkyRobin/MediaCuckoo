@@ -1,15 +1,50 @@
-export const inputs = {
-  Video: "mp4 m4v mkv mov avi webm mpg mpeg wmv flv ts",
-  Audio: "wav mp3 aac flac m4a ogg opus wma",
-  Image: "png jpg jpeg webp avif gif bmp tif tiff heic",
+import spec from "../shared/formats.json" with { type: "json" };
+
+export const { inputs, videoFormats, imageFormats } = spec;
+export const qualities = Object.keys(spec.qualities);
+export const resolutions = Object.keys(spec.resolutions);
+export type ExportOptions = {
+  format: string;
+  quality: string;
+  resolution: string;
 };
 export type Kind = keyof typeof inputs;
 export const kinds = Object.keys(inputs) as Kind[];
 export const outputs = {
-  Video: ["MP4", "MKV", "MOV", "WEBM", "MP3", "WAV"],
+  Video: [...videoFormats, "MP3", "WAV"],
   Audio: ["MP3", "WAV", "FLAC", "AAC", "OGG"],
-  Image: ["WEBP", "PNG", "JPG", "AVIF"],
+  Image: imageFormats,
 };
+export function exportDetails(
+  type: Kind,
+  { format, quality, resolution }: ExportOptions,
+) {
+  if (!qualities.includes(quality) || !resolutions.includes(resolution)) return;
+  if (type === "Image" && imageFormats.includes(format)) {
+    if (format === "PNG") return "Lossless PNG · Keeps transparency";
+    if (format === "JPG") return "JPG · White background";
+    return format + " · Keeps transparency";
+  }
+  if (format === "MP3" && type !== "Image" && resolution === "Original") {
+    const preset = spec.qualities[quality as keyof typeof spec.qualities];
+    return preset.mp3Kbps + " kbps · First audio track";
+  }
+  if (type === "Video" && videoFormats.includes(format))
+    return format === "WEBM" ? "VP9 · Opus for audio" : "H.264 · AAC for audio";
+}
+
+export function defaultFormats(saved: string | null): Record<Kind, string> {
+  const defaults = { Video: "MP3", Audio: "MP3", Image: "WEBP" };
+  if (!saved) return defaults;
+  try {
+    const parsed = JSON.parse(saved);
+    for (const type of kinds)
+      if (outputs[type].includes(parsed?.[type])) defaults[type] = parsed[type];
+  } catch {
+    // A malformed preference must not prevent the workspace from opening.
+  }
+  return defaults;
+}
 export function kind(name: string) {
   const ext = name.split(".").pop()?.toLowerCase();
   return name.includes(".") && ext
