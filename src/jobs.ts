@@ -3,7 +3,13 @@ import type { ExportOptions, Kind } from "./media";
 export type Crop = { left: number; right: number; top: number; bottom: number };
 export type Task =
   | { mode: "compress"; target: number }
-  | { mode: "edit"; start: number; end: number | null; crop?: Crop }
+  | {
+      mode: "edit";
+      start: number;
+      end: number | null;
+      crop?: Crop;
+      mute?: boolean;
+    }
   | { mode: "merge" };
 export type Item = ExportOptions & {
   id: string;

@@ -8,6 +8,10 @@
   "main": "desktop/main.cjs",
   "type": "module",
   "scripts": {
+    "build:mobile": "npm --prefix mobile run build",
+    "android:sync": "npm --prefix mobile run sync",
+    "android:debug": "npm run android:sync && powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File mobile/build-debug.ps1",
+    "test:mobile": "npm run build:mobile && node tests/mobile.electron.cjs",
     "dist:win": "npm run build && node packaging/build.cjs",
     "test:stress": "node --test tests/stress.cjs",
     "test:packaged": "node tests/packaged.cjs",
