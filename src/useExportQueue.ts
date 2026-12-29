@@ -23,11 +23,22 @@ function archive(map: Map<string, Job>, id: string) {
   }
 }
 
+// Mobile needs the run IDs to associate direct downloads with stored Queue results.
+type Bridge = Window["desktop"];
+export type QueueBackend = Pick<Bridge, "cancel" | "control" | "dismiss"> & {
+  exportMedia: (
+    ...args: [...Parameters<Bridge["exportMedia"]>, string[]]
+  ) => ReturnType<Bridge["exportMedia"]>;
+} & Partial<
+    Pick<Bridge, "restore" | "onStorageWarning" | "remember" | "forget">
+  >;
+
 // Converter inputs remain editable outside the snapshot held by a run.
 // Queue rows, filter counts and the footer all read the same job map.
 export function useExportQueue(
   say: (message: string) => void,
   recover: (items: Item[], folder?: string) => void,
+  backend: QueueBackend = window.desktop,
 ) {
   const [stored, setJobs] = useState(new Map<string, Job>());
   const [revision, refresh] = useState(0);
@@ -39,8 +50,9 @@ export function useExportQueue(
   });
   const running = useRef(false);
   useEffect(() => {
-    const unsubscribe = window.desktop.onStorageWarning(() => warn(true));
-    window.desktop
+    if (!backend.restore) return;
+    const unsubscribe = backend.onStorageWarning?.(() => warn(true));
+    backend
       .restore()
       .then(({ available, records, pending, folder }) => {
         if (!available) warn(true);
@@ -60,8 +72,8 @@ export function useExportQueue(
     return unsubscribe;
   }, []);
   function remember(items: Item[]) {
-    if (items.length)
-      void window.desktop
+    if (items.length && backend.remember)
+      void backend
         .remember(items.map(localEntry))
         .then((ok) => {
           if (!ok) warn(true);
@@ -69,8 +81,8 @@ export function useExportQueue(
         .catch(() => warn(true));
   }
   function forget(ids: string[]) {
-    if (ids.length)
-      void window.desktop
+    if (ids.length && backend.forget)
+      void backend
         .forget(ids)
         .then((ok) => {
           if (!ok) warn(true);
@@ -157,9 +169,10 @@ export function useExportQueue(
         const options = { format, quality, resolution };
         return "url" in item ? { url: item.url, options } : localEntry(item);
       });
-      const results = await window.desktop.exportMedia(
+      const results = await backend.exportMedia(
         entries,
         (index, state) => report(ids[index], state),
+        ids,
       );
       // The final reply also covers missed progress events. Never recreate a dismissed job.
       setJobs((previous) => {
@@ -196,7 +209,7 @@ export function useExportQueue(
     if (all) setRun({ ...run, stopping: true });
     else if (active) report(active.id, { status: "cancelling" });
     try {
-      await window.desktop.cancel(all ? null : run.ids.indexOf(active!.id));
+      await backend.cancel(all ? null : run.ids.indexOf(active!.id));
     } catch {
       setRun((previous) => ({ ...previous, stopping: false }));
       if (active)
@@ -210,7 +223,7 @@ export function useExportQueue(
   }
   async function control(job: Job, action: Control) {
     try {
-      if (await window.desktop.control(run.ids.indexOf(job.id), action)) {
+      if (await backend.control(run.ids.indexOf(job.id), action)) {
         if (action === "next") say(job.name + " will start next.");
         return true;
       }
@@ -227,7 +240,7 @@ export function useExportQueue(
     );
     if (saved.length) {
       try {
-        await window.desktop.dismiss(saved);
+        await backend.dismiss(saved);
       } catch {
         say("Could not update the saved queue.");
         return false;

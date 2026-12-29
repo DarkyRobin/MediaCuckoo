@@ -1,5 +1,7 @@
 # MediaCuckoo V2 · Windows x64 · 0.3.0
 
+For the separate Android image, audio and video converter, website and direct downloads, editing and browser preview, see the [mobile guide](mobile/README.md). The Windows installer remains independent.
+
 ## Install on Windows
 
 Download the installer and its checksum from the [Windows x64 release](https://github.com/DarkyRobin/MediaCuckoo/releases/tag/v0.3.0). The `release\` paths below are for local builds. For downloaded files, use your download folder instead.

@@ -1,8 +1,40 @@
 # MediaCuckoo project status
 
-Updated 2026-12-22 on Windows · v0.3.0 · Phase 8
+Updated 2026-12-26 · Windows v0.3.0 · Android debug APK v0.7.1
 
 **MediaCuckoo has a Windows x64 installer for personal use.** The packaged app includes the media tools and uses the existing profile. The source launcher remains available for development.
+
+## Android A4.5 · Website downloader
+
+- The **Download** workspace accepts pasted and shared HTTPS links. It recognizes website domains from `mobile/sites.json` and keeps the existing direct-file path. **Share → MediaCuckoo** fills a draft without making a request. Up to eight total jobs and selections can be queued. A single site URL enables optional metadata and thumbnail preview.
+- The Android-only site plugin runs yt-dlp 2026.12.12 locally with Python, QuickJS and FFmpeg supplied by youtubedl-android 0.18.1. Android sync verifies the zipapp SHA-256 and overrides the older bundled resource. The APK is larger because it includes native tools. No browser login, cookies, external download service, remote components or shell commands are used. The portable HTML preview handles direct files only.
+- Select a maximum height of 360p, 480p, 720p or 1080p, or extract a 192 kbps MP3 using the local worker. Results go through the shared Queue and verification before saving. Existing 48 MiB transfer/result and 96 MiB completed Queue limits still apply. Android accepts an upgrade from 0.7.0.
+- Website recognition is separate from availability. Unsupported pages, region or account restrictions, protected content, missing streams and site changes can prevent downloads. Test actual links on the target phone. See [mobile/README.md](mobile/README.md).
+- Both 0.7.1 debug APKs in `release/` match the 0.7.0 signing certificate. The ARM64 APK is 65 MB and the universal APK is 211 MB. Verified both checksums, packaged web assets, native libraries and the pinned yt-dlp resource. The universal APK ran on an API 37 x86-64 emulator. The ARM64 build still needs a physical phone check.
+- All eight Android tests passed in an isolated run. The transfer test preserved the generated MP4 byte for byte and confirmed that FFmpeg produced both tracks when given separate format selections. Sharing worked on cold and warm starts. Live YouTube and Dailymotion previews showed thumbnails, titles and durations. One later Dailymotion metadata request failed while resolving the stream playlist. The final check resolved both sites. These optional live checks are logged separately from test assertions.
+- For phone verification, share a short public video you have permission to save from each site, then test a 360p video and a 192 kbps MP3. Check playback, sound, Queue and the saved Movies or Music file. Full transfers from those public sites remain unverified. The 48 MiB limit applies to the source stream as well as the result.
+- Verification also passed for all 47 unit tests, the production build, Electron startup, desktop Queue, desktop downloader with generated media and the mobile browser regression suite. During concurrent verification, the Android MP3 WebView test and the desktop Queue image test timed out. Both suites passed separately with unchanged timeouts. Run the native suite and desktop Queue tests sequentially on this machine.
+
+## Android A3–A7 · Video, downloads, editing, persistence and testing
+
+- `mobile/` contains an Android Studio project using Capacitor 8.7.2, a phone-sized React interface and a standalone offline HTML preview. The current debug APK is available under `release/MediaCuckoo-0.7.1-debug.apk` with a SHA-256 file. This is a development build for Android 10 and newer.
+- Android Studio supplied API 37.0, Build Tools 36.0.0 and Java 25. The project uses a local Temurin JDK 21 with Gradle 8.14.3, Android SDK Platform 36 and Build Tools 35.0.0. Both Android packages installed side by side with the existing versions. System Java settings are unchanged.
+- The desktop queue hook accepts a platform backend. Electron retains the default bridge and persistent History. Mobile reuses the status model, counters, settings and transitions. A worker converts JPG, PNG and WebP files sequentially and decodes results for verification. Queue keeps completed outputs in IndexedDB until cleared. Use the Save action to publish a new file to shared storage.
+- **A2 implemented.** The Audio tab converts local recordings or the primary audio track from a video to 44.1 kHz stereo MP3 at 128, 192 or 320 kbps, or 16-bit PCM WAV. A separate worker uses Mediabunny and bundled LAME, reports progress and verifies the decoded output. Android saves verified chunks to a new MediaStore item under `Music/MediaCuckoo`. The browser preview supports downloads.
+- **A3** adds primary-track MP4 and WebM video export, resolution and quality presets, playback in Queue and verified saves to Movies/MediaCuckoo. Compatible tracks may be copied. WebCodecs availability varies by device.
+- **A4** adds direct final HTTPS file links. Public cross-origin access and an accurate content type are required. Requests omit credentials, reject redirects and stop on cancellation, size overflow or timeout. Download links stay out of IndexedDB. A4.5 adds a separate Android website path. Playlist downloads and logins remain unsupported.
+- **A5** adds target percentage compression for video, MP3, JPG and WebP. Output above the selected limit is rejected. Trimming works on audio and video. Video also supports symmetric edge cropping and muting. Merge and timeline editing remain outside the mobile version.
+- **A6** persists local work, result blobs and up to 250 separate History records in IndexedDB. Recovered interrupted jobs wait for manual retry. Local inputs over 128 MiB, pending links and unsent selections require re-selection. Clearing either list leaves exported files untouched.
+- **A7** bounds result storage, skips oversized recovery inputs, caps History with an indexed cursor, limits preview loading and verifies generated media independently. A single active worker maintains Queue order and cancellation. See [mobile/README.md](mobile/README.md) for usage and limits.
+- Video and audio results are limited to 48 MiB each and all completed results share 96 MiB. Keep up to eight inputs and jobs across the app. Save and clear completed results to recover capacity. The current WebView and the source codec determine compatibility.
+- `npm.cmd run android:sync` passed the TypeScript build and Capacitor asset sync. `npm.cmd run test:mobile` passed in desktop Chromium with 320, 390 and 412 pixel viewport checks, real output downloads, orientation-aware resizing, alpha handling, JPEG background, navigation, cancellation, retry and failure isolation. `npm.cmd test` passed 47/47 and `npm.cmd run build` passed.
+- `npm.cmd run android:debug` built the app, verified APK Signature Scheme v2 and ZIP alignment and generated the checksum. The native MediaStore test APK compiled. The packaged manifest identifies `io.mediacuckoo.mobile`, minimum API 29 and target API 36. It requests Internet for website previews and downloads and no broad storage permissions.
+- **Physical phone test (user-reported)** — The user installed v0.1.0 on an Android phone and converted an image to the intended format without seeing any errors. The specific format pair and whether the saved file was reopened from Pictures were not reported.
+- A disposable Android 17 emulator installed 0.1.0, then upgraded in place to 0.2.0. Both APKs share a signing certificate. All three instrumentation tests passed, including a WAV-to-MP3 conversion in WebView with Save to Music, duplicate image and WAV saves, rejection of invalid data, and chunked writes. The test supplied the WAV to the input directly.
+- The disposable Android 17 emulator upgraded from 0.2.0 to 0.7.0. All four instrumentation tests passed. Added checks cover duplicate MP4 saves, rejection of the wrong container, WebView MP4-to-WebM processing, reloading the Queue, and saving to Movies. Earlier tests still cover image saves, WAV storage and WAV-to-MP3. The test fixtures bypass Android’s system picker.
+- Mobile Chromium checks cover download HTTP errors, cancellation, retry, playback after reload, separate History clearing, interrupted conversion retry and impossible size limits. The browser test uses generated files served through a controlled HTTPS protocol handler. Public sites, third-party CORS policies and phone network conditions remain untested.
+- **Physical checks pending for A2–A7.** Pick a short recording and a video with sound through Android's picker. Convert, preview, save, then reopen from Music. Check video export to Movies, encoders, a permitted direct link, large files and app switching on the actual phone. The earlier A1 emulator picker test was inconclusive due to a launcher hang.
+- Android background processing and Phase A8 release signing remain pending. Keep the app open while processing.
 
 ## Roadmap
 
@@ -122,6 +154,16 @@ The installed stack includes React and React DOM 19.3.1, Lucide React 0.577.0, T
 - [x] Verify success, cancellation, silent input and duplicate filenames. Check cleanup and rerun tests, production build and Electron smoke test.
 
 ## Review log
+
+- 2026-12-26 — Added the A4.5 Android website extractor, text shares, quality controls, MP3 output, optional preview, batch input and site-specific errors. Verified the signature, pinned zipapp and native libraries in the APK. The existing browser media tests and Windows build passed.
+
+- 2026-12-26 — Added Android A3–A7 in debug build 0.7.0. Verified WebM with sound and muted crop/trim, MP4 export, compression limits, independent FFmpeg decoding, direct download retry from a controlled test origin, interrupted job recovery and Queue/History isolation after reload. Rechecked Windows startup, shared Queue, compression, editing and recovery.
+
+- 2026-12-26 — Verified the Android 0.2.0 update and three native tests. Chromium checks passed for images, WAV, FLAC, M4A, MP3 and MP4 inputs, silent-video errors, navigation, cancellation and retry. FFmpeg independently decoded five audio exports and checked tone, duration and MP3 sizes for all three bitrates.
+
+- 2026-12-23 — Built and verified the first Android debug APK, added the Windows build script and ran the native storage test on a disposable API 37 virtual device. Confirmed the APK contains the tested web assets. Rechecked all 40 automated tests, mobile Chromium checks and the Windows production build.
+
+- 2026-12-23 — Prepared the first Android project and portable image conversion preview. Windows startup, Queue and three-launch recovery tests passed after making the queue backend configurable. No Android SDK was installed.
 
 - 2026-12-22 — Added the Phase 8 Windows release pipeline and Phase 7 mixed-batch stress coverage. Rechecked 37 tests, type checking, Vite, smoke, recovery, Queue, workspace, downloads and History benchmark. A loopback pause test could finish early when yt-dlp probed the resource. The test server now holds the response until the UI acknowledges pause. Both subsequent Electron download runs passed.
 

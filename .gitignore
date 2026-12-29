@@ -3,3 +3,6 @@ dist/
 *.log
 release/
 phase-3.bundle
+mobile/www/
+*.jks
+*.keystore
